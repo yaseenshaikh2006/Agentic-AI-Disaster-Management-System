@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import incidents, relief, telemetry
+from app.routers import incidents, relief, telemetry, historical
 
 app = FastAPI(
     title="AntiCalamity - Agentic AI Disaster Management Engine",
@@ -20,6 +20,7 @@ app.add_middleware(
 app.include_router(telemetry.router)
 app.include_router(incidents.router)
 app.include_router(relief.router)
+app.include_router(historical.router)
 
 @app.get("/api/health")
 async def health_check():

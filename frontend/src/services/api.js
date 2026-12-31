@@ -46,6 +46,29 @@ export async function listIncidents(maxCount = 20) {
   }
 }
 
+// ==========================================
+// HISTORICAL REPLAY (15-YEAR ARCHIVE: 2012-2026)
+// ==========================================
+export async function getHistoricalDateRange() {
+  const res = await fetch(`${API_BASE_URL}/historical/dates`);
+  if (!res.ok) throw new Error(`Historical date range fetch failed: ${res.statusText}`);
+  return await res.json();
+}
+
+export async function replayHistoricalDate(date) {
+  const res = await fetch(`${API_BASE_URL}/historical/replay?date=${encodeURIComponent(date)}`);
+  if (!res.ok) throw new Error(`Historical replay failed: ${res.statusText}`);
+  return await res.json();
+}
+
+export async function getExtremeEvents(year = "", minRainMm = 100, limit = 15) {
+  const params = new URLSearchParams({ min_rain_mm: minRainMm, limit });
+  if (year) params.append("year", year);
+  const res = await fetch(`${API_BASE_URL}/historical/extreme-events?${params.toString()}`);
+  if (!res.ok) throw new Error(`Extreme events fetch failed: ${res.statusText}`);
+  return await res.json();
+}
+
 /**
  * Agent 1: Telemetry Risk Modeling
  */
@@ -252,4 +275,7 @@ export default {
   getReliefInventory,
   getShelterCapacities,
   verifyReliefIntake,
+  getHistoricalDateRange,
+  replayHistoricalDate,
+  getExtremeEvents,
 };

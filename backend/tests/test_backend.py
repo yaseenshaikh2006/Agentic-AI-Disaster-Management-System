@@ -161,3 +161,31 @@ def test_relief_dispatch_hazard_routing():
     )
     assert res_flood.status_code == 200
     assert "NDRF" in res_flood.json()["assigned_unit"]
+
+# ==========================================
+# 7. HISTORICAL REPLAY API TESTS (2012-2026)
+# ==========================================
+def test_historical_dates_metadata():
+    response = client.get("/api/historical/dates")
+    assert response.status_code == 200
+    data = response.json()
+    assert data.get("start_date") == "2012-01-01"
+    assert data.get("end_date") == "2026-12-31"
+    assert data.get("zones_count") == 12
+
+def test_historical_replay_2017_flood():
+    response = client.get("/api/historical/replay?date=2017-09-20")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["date"] == "2017-09-20"
+    assert data["zones_evaluated"] == 12
+    assert len(data["results"]) == 12
+    assert data["results"][0]["hazard_level"] == "CRITICAL"
+
+def test_historical_extreme_events():
+    response = client.get("/api/historical/extreme-events?min_rain_mm=120&limit=5")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["count"] <= 5
+    assert len(data["events"]) > 0
+    

@@ -9,6 +9,7 @@ import ReportDisaster from "./pages/ReportDisaster";
 import ReliefDistribution from "./pages/ReliefDistribution";
 import GovernmentDashboard from "./pages/GovernmentDashboard";
 import NotFound from "./pages/NotFound";
+import HistoricalReplay from "./pages/HistoricalReplay";
 import ProtectedRoute from "./components/ProtectedRoute";
 
 function GovernmentRoute({ children }) {
@@ -24,6 +25,7 @@ function App() {
   return (
     <Routes>
       {/* Public Routes (Accessible without login) */}
+  <Route path="/historical" element={<HistoricalReplay />} />
   <Route path="/" element={<Home />} />
   <Route path="/map" element={<DisasterMap />} />
   <Route path="/report" element={<ReportDisaster />} />

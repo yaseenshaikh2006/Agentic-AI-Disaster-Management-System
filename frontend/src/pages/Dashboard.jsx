@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { listIncidents, getActiveWarnings } from '../services/api';
-import { Loader2 } from 'lucide-react';
+import { Loader2, History } from 'lucide-react';
 
 function formatReportTime(createdAt) {
   if (!createdAt) return "Just now";
@@ -21,6 +21,7 @@ export default function Dashboard() {
   const [reports, setReports] = useState([]);
   const [broadcasts, setBroadcasts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [lastSynced, setLastSynced] = useState(null);
 
   const fetchCitizenData = async () => {
     try {
@@ -93,6 +94,7 @@ export default function Dashboard() {
       });
 
       setBroadcasts(dynamicBroadcasts);
+      setLastSynced(new Date());
     } catch (err) {
       console.error('Failed to sync citizen dashboard:', err);
     } finally {
@@ -126,7 +128,7 @@ export default function Dashboard() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Link
             to="/report"
             className="px-4 py-2.5 rounded-xl text-xs font-bold bg-gradient-to-r from-red-600 to-orange-600 hover:from-red-500 hover:to-orange-500 text-white shadow-lg shadow-red-600/25 transition flex items-center gap-1.5"
@@ -139,6 +141,13 @@ export default function Dashboard() {
             className="px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition"
           >
             Explore Map
+          </Link>
+          <Link
+            to="/historical"
+            className="px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-500/30 transition flex items-center gap-1.5"
+          >
+            <History size={14} className="text-sky-400" />
+            <span>15-Yr Replay</span>
           </Link>
         </div>
       </div>
@@ -228,12 +237,28 @@ export default function Dashboard() {
 
         {/* Right 1 Col: Agent 1 Early Warning & Hazard Forecast */}
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 backdrop-blur-md p-5 space-y-4">
-          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-red-500 animate-ping"></span>
-              Hazard Forecast & Alerts
-            </h2>
-            <span className="text-[10px] uppercase text-slate-500 font-mono">Agent 1 Stream</span>
+          <div className="space-y-2 border-b border-slate-800 pb-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-200 flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-red-500 animate-ping"></span>
+                Hazard Forecast & Alerts
+              </h2>
+              <span className="text-[10px] uppercase text-slate-500 font-mono">Agent 1 Stream</span>
+            </div>
+            <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+              <span>
+                Source: <strong className="text-emerald-400">Open-Meteo Live</strong>
+                {lastSynced ? ` · Synced ${lastSynced.toLocaleTimeString()}` : ''}
+              </span>
+              <a
+                href="/api/telemetry/active-warnings?live=true"
+                target="_blank"
+                rel="noreferrer"
+                className="text-sky-400 hover:underline"
+              >
+                Raw JSON ↗
+              </a>
+            </div>
           </div>
 
           <div className="space-y-3">
