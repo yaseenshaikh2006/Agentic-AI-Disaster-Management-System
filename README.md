@@ -22,21 +22,23 @@ An end-to-end disaster intelligence platform built with a **FastAPI** multi-agen
 cd backend
 venv\Scripts\activate
 python -m uvicorn app.main:app --reload
+```
 
-Swagger UI: http://127.0.0.1:8000/docs
+## Swagger UI: http://127.0.0.1:8000/docs
 
-Run tests: python -m pytest tests/test_backend.py -v
+## Run tests: python -m pytest tests/test_backend.py -v
 
-Frontend (React + Vite PWA)
-Bash
+### Frontend (React + Vite PWA)
+```Bash
 cd frontend
 npm install
 npm run dev
-App: http://localhost:5173
+```
+## App: http://localhost:5173
 
-Historical Replay: http://localhost:5173/historical
+## Historical Replay: http://localhost:5173/historical
 
-API Highlights
+### API Highlights
 GET /api/health — System & agent status
 
 GET /api/telemetry/active-warnings?live=true — Live 12-sector hazard evaluation
