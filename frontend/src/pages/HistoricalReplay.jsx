@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { Calendar, CloudRain, Wind, Thermometer, AlertTriangle, ArrowLeft, History } from "lucide-react";
+import { Calendar, CloudRain, Wind, Thermometer, AlertTriangle, ArrowLeft, History, Map as MapIcon, LayoutGrid } from "lucide-react";
 import { Link } from "react-router-dom";
+import { MapContainer, TileLayer, Circle, Popup } from "react-leaflet";
+import "leaflet/dist/leaflet.css";
 import { replayHistoricalDate, getExtremeEvents } from "../services/api";
 
 const LEVEL_STYLES = {
@@ -10,10 +12,18 @@ const LEVEL_STYLES = {
   NORMAL: "bg-emerald-500/20 text-emerald-400 border-emerald-500/40",
 };
 
+const LEVEL_COLORS = {
+  CRITICAL: "#ef4444",
+  WARNING: "#f59e0b",
+  ADVISORY: "#0ea5e9",
+  NORMAL: "#10b981",
+};
+
 export default function HistoricalReplay() {
   const [selectedDate, setSelectedDate] = useState("2017-09-20");
   const [replayData, setReplayData] = useState(null);
   const [extremeEvents, setExtremeEvents] = useState([]);
+  const [viewMode, setViewMode] = useState("cards");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -122,80 +132,150 @@ export default function HistoricalReplay() {
           </div>
         )}
 
-        {/* Results Grid */}
+        {/* Results Header + View Toggle */}
         {replayData && (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-400">
+            <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-400">
               <span>
                 Showing <strong className="text-slate-100">{replayData.zones_evaluated}</strong> sectors for{" "}
                 <strong className="text-sky-400">{replayData.date}</strong>
               </span>
-              <span>Source: Open-Meteo Historical Archive</span>
+
+              <div className="inline-flex rounded-lg bg-slate-900 border border-slate-800 p-1">
+                <button
+                  onClick={() => setViewMode("cards")}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition ${
+                    viewMode === "cards"
+                      ? "bg-sky-600 text-white"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" /> Cards
+                </button>
+                <button
+                  onClick={() => setViewMode("map")}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition ${
+                    viewMode === "map"
+                      ? "bg-sky-600 text-white"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  <MapIcon className="w-3.5 h-3.5" /> Map
+                </button>
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {replayData.results.map((zone) => {
-                const badgeClass = LEVEL_STYLES[zone.hazard_level] || LEVEL_STYLES.NORMAL;
-                return (
-                  <div
-                    key={zone.zone_id}
-                    className="bg-slate-900/90 border border-slate-800 rounded-xl p-4 space-y-3 hover:border-slate-700 transition"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="font-semibold text-slate-100 text-sm">{zone.name}</h3>
-                        <p className="text-xs text-slate-500">{zone.zone_id}</p>
+            {viewMode === "map" ? (
+              <div className="h-[520px] rounded-xl overflow-hidden border border-slate-800 bg-slate-900">
+                <MapContainer
+                  center={[19.076, 72.8777]}
+                  zoom={11}
+                  scrollWheelZoom={true}
+                  className="h-full w-full"
+                >
+                  <TileLayer
+                    attribution='&copy; OpenStreetMap contributors'
+                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                  />
+                  {replayData.results
+                    .filter((z) => z.lat != null && z.lon != null)
+                    .map((zone) => {
+                      const color = LEVEL_COLORS[zone.hazard_level] || LEVEL_COLORS.NORMAL;
+                      return (
+                        <Circle
+                          key={zone.zone_id}
+                          center={[zone.lat, zone.lon]}
+                          radius={Math.max(zone.danger_radius_km || 1, 0.5) * 400}
+                          pathOptions={{
+                            color,
+                            fillColor: color,
+                            fillOpacity: 0.28,
+                            weight: 2,
+                          }}
+                        >
+                          <Popup>
+                            <div className="text-slate-900 text-xs space-y-1 min-w-[180px]">
+                              <div className="font-bold text-sm">{zone.name}</div>
+                              <div>
+                                Level: <strong>{zone.hazard_level}</strong> (Risk: {zone.risk_score})
+                              </div>
+                              <div>
+                                Rain: {zone.metrics.precipitation_mm} mm · Wind: {zone.metrics.wind_speed_kmh} km/h
+                              </div>
+                              <div>Max Temp: {zone.metrics.temp_max_c}°C</div>
+                              <div>Danger Radius: {zone.danger_radius_km} km</div>
+                            </div>
+                          </Popup>
+                        </Circle>
+                      );
+                    })}
+                </MapContainer>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {replayData.results.map((zone) => {
+                  const badgeClass = LEVEL_STYLES[zone.hazard_level] || LEVEL_STYLES.NORMAL;
+                  return (
+                    <div
+                      key={zone.zone_id}
+                      className="bg-slate-900/90 border border-slate-800 rounded-xl p-4 space-y-3 hover:border-slate-700 transition"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="font-semibold text-slate-100 text-sm">{zone.name}</h3>
+                          <p className="text-xs text-slate-500">{zone.zone_id}</p>
+                        </div>
+                        <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${badgeClass}`}>
+                          {zone.hazard_level}
+                        </span>
                       </div>
-                      <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${badgeClass}`}>
-                        {zone.hazard_level}
-                      </span>
+
+                      <div className="grid grid-cols-3 gap-2 text-center bg-slate-950/60 rounded-lg p-2.5 border border-slate-800/80">
+                        <div>
+                          <CloudRain className="w-3.5 h-3.5 text-sky-400 mx-auto mb-1" />
+                          <p className="text-xs font-semibold">{zone.metrics.precipitation_mm} mm</p>
+                          <p className="text-[10px] text-slate-500">Rain</p>
+                        </div>
+                        <div>
+                          <Wind className="w-3.5 h-3.5 text-teal-400 mx-auto mb-1" />
+                          <p className="text-xs font-semibold">{zone.metrics.wind_speed_kmh} km/h</p>
+                          <p className="text-[10px] text-slate-500">Wind</p>
+                        </div>
+                        <div>
+                          <Thermometer className="w-3.5 h-3.5 text-amber-400 mx-auto mb-1" />
+                          <p className="text-xs font-semibold">{zone.metrics.temp_max_c}°C</p>
+                          <p className="text-[10px] text-slate-500">Max Temp</p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between text-xs text-slate-300">
+                        <span>
+                          Risk Score: <strong>{zone.risk_score}</strong>
+                        </span>
+                        <span>
+                          Danger Radius: <strong>{zone.danger_radius_km} km</strong>
+                        </span>
+                      </div>
+
+                      {zone.extreme_tags?.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {zone.extreme_tags.map((tag) => (
+                            <span
+                              key={tag}
+                              className="text-[10px] bg-red-500/15 text-red-300 border border-red-500/30 px-2 py-0.5 rounded"
+                            >
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      <p className="text-xs text-slate-400 leading-relaxed">{zone.alert_message}</p>
                     </div>
-
-                    <div className="grid grid-cols-3 gap-2 text-center bg-slate-950/60 rounded-lg p-2.5 border border-slate-800/80">
-                      <div>
-                        <CloudRain className="w-3.5 h-3.5 text-sky-400 mx-auto mb-1" />
-                        <p className="text-xs font-semibold">{zone.metrics.precipitation_mm} mm</p>
-                        <p className="text-[10px] text-slate-500">Rain</p>
-                      </div>
-                      <div>
-                        <Wind className="w-3.5 h-3.5 text-teal-400 mx-auto mb-1" />
-                        <p className="text-xs font-semibold">{zone.metrics.wind_speed_kmh} km/h</p>
-                        <p className="text-[10px] text-slate-500">Wind</p>
-                      </div>
-                      <div>
-                        <Thermometer className="w-3.5 h-3.5 text-amber-400 mx-auto mb-1" />
-                        <p className="text-xs font-semibold">{zone.metrics.temp_max_c}°C</p>
-                        <p className="text-[10px] text-slate-500">Max Temp</p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between text-xs text-slate-300">
-                      <span>
-                        Risk Score: <strong>{zone.risk_score}</strong>
-                      </span>
-                      <span>
-                        Danger Radius: <strong>{zone.danger_radius_km} km</strong>
-                      </span>
-                    </div>
-
-                    {zone.extreme_tags?.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {zone.extreme_tags.map((tag) => (
-                          <span
-                            key={tag}
-                            className="text-[10px] bg-red-500/15 text-red-300 border border-red-500/30 px-2 py-0.5 rounded"
-                          >
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    <p className="text-xs text-slate-400 leading-relaxed">{zone.alert_message}</p>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
       </div>

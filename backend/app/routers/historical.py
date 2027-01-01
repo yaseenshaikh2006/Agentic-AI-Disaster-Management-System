@@ -69,6 +69,8 @@ def replay_date(date: str = Query(..., description="Date in YYYY-MM-DD format (2
         results.append({
             "zone_id": zone_id,
             "name": meta["name"],
+            "lat": meta["lat"],
+            "lon": meta["lon"],
             "date": date,
             "metrics": {
                 "precipitation_mm": precip_mm,
