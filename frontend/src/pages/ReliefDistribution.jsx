@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { getReliefInventory, getShelterCapacities, listIncidents, optimizeDispatch } from "../services/api";
-import { Boxes, Home, Truck, CheckCircle2, RefreshCw } from "lucide-react";
+import { getReliefInventory, getShelterCapacities, listIncidents, optimizeDispatch, verifyReliefIntake } from "../services/api";
+import { Boxes, Home, Truck, CheckCircle2, RefreshCw, QrCode, X, ShieldCheck } from "lucide-react";
 
 // Fallback benchmarks matching exact backend values (53%, 99%, 14%)
 const SHELTER_REFERENCE_BENCHMARKS = {
@@ -16,6 +16,9 @@ export default function ReliefDistribution() {
   const [loading, setLoading] = useState(true);
   const [allocatingId, setAllocatingId] = useState(null);
   const [dispatchResults, setDispatchResults] = useState({});
+  const [qrModal, setQrModal] = useState(null);
+  const [verifiedManifests, setVerifiedManifests] = useState({});
+  const [verifying, setVerifying] = useState(false);
 
   const loadLogisticsData = async () => {
     try {
@@ -63,6 +66,36 @@ export default function ReliefDistribution() {
     }
   };
 
+  const handleVerifyManifest = async (manifest) => {
+    try {
+      setVerifying(true);
+      const manifestId = manifest.mission_id || `DISPATCH-${String(manifest.incidentId).slice(0, 8).toUpperCase()}`;
+      const res = await verifyReliefIntake(manifestId, manifest.supplies_allocated || []);
+      setVerifiedManifests((prev) => ({
+        ...prev,
+        [manifest.incidentId]: {
+          ...res,
+          verified_at: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+        },
+      }));
+    } catch (err) {
+      alert("Verification error: " + err.message);
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const buildQrUrl = (manifest) => {
+    const payload = JSON.stringify({
+      manifest_id: manifest.mission_id || `DISPATCH-${manifest.incidentId}`,
+      incident_id: manifest.incidentId,
+      unit: manifest.assigned_unit,
+      supplies: manifest.supplies_allocated || [],
+      eta_min: manifest.estimated_arrival_minutes,
+    });
+    return `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(payload)}`;
+  };
+
   return (
     <div className="min-h-screen bg-[#090d16] text-slate-100 p-6 lg:p-10 space-y-8">
       {/* Top Header */}
@@ -78,7 +111,7 @@ export default function ReliefDistribution() {
             Relief & Supply Logistics Matrix
           </h1>
           <p className="text-xs sm:text-sm text-slate-400 mt-1">
-            Live depot capacity, shelter occupancy, and automated payload dispatch.
+            Live depot capacity, shelter occupancy, automated payload dispatch, and QR manifest accountability.
           </p>
         </div>
 
@@ -218,7 +251,7 @@ export default function ReliefDistribution() {
             Live Incident Supply Dispatch Queue
           </h2>
           <p className="text-xs text-slate-400">
-            Click to authorize Agent 3 automated logistics calculations and supply reservations.
+            Authorize Agent 3 dispatch, generate a scannable QR manifest, and verify supply intake at camp arrival.
           </p>
         </div>
 
@@ -230,12 +263,13 @@ export default function ReliefDistribution() {
                 <th className="pb-3">Coordinates</th>
                 <th className="pb-3">Priority</th>
                 <th className="pb-3">Recommended Assets</th>
-                <th className="pb-3 text-right">Agent 3 Decision</th>
+                <th className="pb-3 text-right">Agent 3 Decision & QR</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
               {incidents.map((inc) => {
                 const plan = dispatchResults[inc.id] || inc.assignedDispatch;
+                const verified = verifiedManifests[inc.id];
                 const severity = 
                   inc.triage?.severity_level || 
                   inc.userReportedSeverity || 
@@ -269,13 +303,26 @@ export default function ReliefDistribution() {
                     </td>
                     <td className="py-3 text-right">
                       {plan ? (
-                        <div className="inline-flex flex-col items-end text-emerald-400">
+                        <div className="inline-flex flex-col items-end gap-1 text-emerald-400">
                           <span className="flex items-center gap-1 font-bold">
                             <CheckCircle2 size={12} /> {plan.assigned_unit}
                           </span>
                           <span className="text-[10px] text-slate-400">
                             ETA: {plan.estimated_arrival_minutes}m • {plan.supplies_allocated?.join(", ")}
                           </span>
+                          <div className="flex items-center gap-2 mt-1">
+                            {verified && (
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                                <ShieldCheck size={11} /> Intake Verified ({verified.verified_at})
+                              </span>
+                            )}
+                            <button
+                              onClick={() => setQrModal({ ...plan, incidentId: inc.id, title: inc.title })}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-sky-300 text-[10px] font-bold transition cursor-pointer"
+                            >
+                              <QrCode size={12} /> QR Manifest
+                            </button>
+                          </div>
                         </div>
                       ) : (
                         <button
@@ -295,6 +342,86 @@ export default function ReliefDistribution() {
           </table>
         </div>
       </div>
+
+      {/* QR Accountability Modal */}
+      {qrModal && (
+        <div
+          onClick={() => setQrModal(null)}
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <QrCode size={16} className="text-sky-400" />
+                  Relief Dispatch QR Manifest
+                </h3>
+                <p className="text-[11px] font-mono text-slate-400 mt-0.5">
+                  {qrModal.mission_id || `DISPATCH-${qrModal.incidentId}`}
+                </p>
+              </div>
+              <button
+                onClick={() => setQrModal(null)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex justify-center py-2">
+              <div className="bg-white p-3 rounded-xl shadow-inner">
+                <img
+                  src={buildQrUrl(qrModal)}
+                  alt="Relief Manifest QR Code"
+                  className="w-48 h-48 object-contain"
+                />
+              </div>
+            </div>
+
+            <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 text-xs space-y-1.5">
+              <div className="flex justify-between">
+                <span className="text-slate-400">Incident:</span>
+                <span className="font-mono text-blue-400 font-bold">{qrModal.incidentId}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">Assigned Unit:</span>
+                <span className="text-slate-200 font-semibold">{qrModal.assigned_unit}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-400">ETA:</span>
+                <span className="text-slate-200">{qrModal.estimated_arrival_minutes} min</span>
+              </div>
+              <div className="pt-1 border-t border-slate-800">
+                <span className="text-slate-400 block mb-1">Allocated Supplies:</span>
+                <ul className="list-disc list-inside text-slate-300 space-y-0.5">
+                  {(qrModal.supplies_allocated || []).map((item, i) => (
+                    <li key={i}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            {verifiedManifests[qrModal.incidentId] ? (
+              <div className="w-full py-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold flex items-center justify-center gap-2">
+                <ShieldCheck size={16} />
+                Verified at {verifiedManifests[qrModal.incidentId].verified_at}
+              </div>
+            ) : (
+              <button
+                onClick={() => handleVerifyManifest(qrModal)}
+                disabled={verifying}
+                className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer"
+              >
+                <ShieldCheck size={16} />
+                {verifying ? "Verifying..." : "Verify Supply Intake (Camp Check-in)"}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
